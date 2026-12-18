@@ -1,6 +1,8 @@
 name = "share2e"
 main = "src/worker.ts"
 compatibility_date = "2025-01-01"
+# Set if Wrangler cannot pick an account (multiple accounts on login):
+# account_id = "YOUR_CLOUDFLARE_ACCOUNT_ID"
 
 [dev]
 # Custom local port for `wrangler dev`

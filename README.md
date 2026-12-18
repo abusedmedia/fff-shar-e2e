@@ -78,9 +78,12 @@ cp wrangler.example.toml wrangler.toml
 
 In `wrangler.toml`:
 
+- Set top-level `account_id` if you have multiple Cloudflare accounts (or export `CLOUDFLARE_ACCOUNT_ID` for CI). List accounts: `npx wrangler whoami`.
 - Set `[[kv_namespaces]]` → `id` to the KV namespace ID from the create command.
 - Set `[[r2_buckets]]` → `bucket_name` to your bucket name (default example: `share2e`).
 - Optional `[vars]`: `MAX_FILE_SIZE_BYTES` (default 512 MiB), `DEFAULT_EXPIRY_SECONDS` (default 7 days).
+
+Do not put `account_id` under `[vars]` — that only exposes a string to the Worker and does not select the deploy account.
 
 Do **not** commit `wrangler.toml` — it contains account-specific binding IDs (see [Files to keep local](#files-to-keep-local)).
 
@@ -100,34 +103,33 @@ Open the Vite URL in a browser. Production builds need `VITE_API_BASE_URL` (belo
 
 ## Deploy
 
-### Backend (Worker)
+One-shot from the repo root (Worker, then frontend build + Pages):
 
 ```bash
-cd packages/backend
-npx wrangler deploy
+npm run deploy
 ```
 
-Note the deployed URL, e.g. `https://share2e.<your-subdomain>.workers.dev`.
-
-### Frontend (Cloudflare Pages or any static host)
+Requires `packages/backend/wrangler.toml` and a logged-in Wrangler session (`npx wrangler login`). Create the Pages project once if deploy fails:
 
 ```bash
-cd packages/frontend
+cd packages/backend && npx wrangler pages project create share2e-frontend
 ```
 
-Create `.env.production` (or set vars in the Pages dashboard):
+Optional env:
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `SHARE2E_PAGES_PROJECT` | `share2e-frontend` | Cloudflare Pages project name |
+| `SHARE2E_API_URL` | (from Worker deploy) | Override API origin for the frontend build |
+
+Partial deploys:
 
 ```bash
-# No trailing slash
-VITE_API_BASE_URL=https://share2e.<your-subdomain>.workers.dev
+npm run deploy:worker    # Worker only
+npm run deploy:frontend  # rebuild + Pages; set SHARE2E_API_URL or VITE_API_BASE_URL first
 ```
 
-```bash
-npm run build
-npx wrangler pages deploy dist --project-name share2e-frontend
-```
-
-Create the Pages project once if needed: `npx wrangler pages project create share2e-frontend`.
+The deploy script sets `VITE_API_BASE_URL` from the Worker URL printed by `wrangler deploy`. You do not need a committed `.env.production` for CI if you use `npm run deploy`.
 
 The Worker allows CORS from any origin for the API; lock this down in your fork if you need stricter policy.
 
@@ -168,5 +170,6 @@ Committed template: [`packages/backend/wrangler.example.toml`](packages/backend/
 ```bash
 npm run backend          # from root → wrangler dev (packages/backend)
 npm run frontend         # from root → vite (packages/frontend)
+npm run deploy           # Worker + Pages (see Deploy section)
 cd packages/backend && npx wrangler tail
 ```
