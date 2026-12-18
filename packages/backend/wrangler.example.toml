@@ -1,0 +1,27 @@
+name = "share2e"
+main = "src/worker.ts"
+compatibility_date = "2025-01-01"
+
+[dev]
+# Custom local port for `wrangler dev`
+port = 8791
+
+[vars]
+# Maximum file size in bytes (e.g. 512MB)
+MAX_FILE_SIZE_BYTES = 536870912
+# Default expiry in seconds (e.g. 7 days)
+DEFAULT_EXPIRY_SECONDS = 604800
+
+[[kv_namespaces]]
+binding = "LINKS_KV"
+id = "KV_ID"
+
+[[r2_buckets]]
+binding = "R2_BUCKET"
+bucket_name = "R_NAME"
+
+[triggers]
+crons = ["0 * * * *"]
+
+[observability]
+enabled = true
