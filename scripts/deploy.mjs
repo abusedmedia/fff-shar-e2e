@@ -4,7 +4,7 @@
  *
  * Env:
  *   VITE_API_BASE_URL / SHARE2E_API_URL — optional; skips Worker deploy if set with --frontend-only
- *   SHARE2E_PAGES_PROJECT — Pages project name (default: share2e-frontend)
+ *   SHARE2E_PAGES_PROJECT — Pages project name (default: share2e)
  *
  * Flags:
  *   --worker-only   deploy Worker only
@@ -28,7 +28,7 @@ if (workerOnly && frontendOnly) {
   process.exit(1)
 }
 
-const pagesProject = process.env.SHARE2E_PAGES_PROJECT || 'share2e-frontend'
+const pagesProject = process.env.SHARE2E_PAGES_PROJECT || 'share2e'
 
 function normalizeApiUrl(url) {
   return url.trim().replace(/\/+$/, '')

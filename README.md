@@ -2,6 +2,8 @@
 
 Browser-encrypted file and text sharing on Cloudflare. A password chosen by the sender never leaves the client. The Worker stores ciphertext in **R2** and non-secret link metadata in **KV** (size, expiry, encryption hints). Original filenames stay inside the encrypted envelope. Links and blobs expire automatically.
 
+![](splash.gif)
+
 npm workspaces monorepo:
 
 | Package | Role |
@@ -112,14 +114,14 @@ npm run deploy
 Requires `packages/backend/wrangler.toml` and a logged-in Wrangler session (`npx wrangler login`). Create the Pages project once if deploy fails:
 
 ```bash
-cd packages/backend && npx wrangler pages project create share2e-frontend
+cd packages/backend && npx wrangler pages project create share2e
 ```
 
 Optional env:
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `SHARE2E_PAGES_PROJECT` | `share2e-frontend` | Cloudflare Pages project name |
+| `SHARE2E_PAGES_PROJECT` | `share2e` | Cloudflare Pages project name |
 | `SHARE2E_API_URL` | (from Worker deploy) | Override API origin for the frontend build |
 
 Partial deploys:
