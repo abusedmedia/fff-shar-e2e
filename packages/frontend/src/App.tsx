@@ -7,6 +7,7 @@ const NAV = [
   { to: '/', label: 'Home', end: true },
   { to: '/upload', label: 'Share', end: false },
   { to: '/download', label: 'Open', end: false },
+  { to: '/api', label: 'API', end: false },
 ] as const
 
 export default function App() {
@@ -75,7 +76,11 @@ export default function App() {
       </AppShell.Navbar>
 
       <AppShell.Main>
-        <Container size="sm" px={0} py={{ base: 'xs', sm: 'md' }}>
+        <Container
+          size={location.pathname === '/api' ? 'md' : 'sm'}
+          px={0}
+          py={{ base: 'xs', sm: 'md' }}
+        >
           <Outlet />
         </Container>
       </AppShell.Main>

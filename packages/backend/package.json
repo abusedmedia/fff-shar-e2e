@@ -2,13 +2,15 @@
   "name": "share2e",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "description": "SHARE2E v1 - zero-knowledge file sharing Worker (R2 + KV).",
   "scripts": {
     "dev": "wrangler dev",
     "build": "wrangler deploy --dry-run",
     "deploy": "wrangler deploy",
     "preview": "wrangler dev",
-    "lint": "echo \"No lint configured\""
+    "lint": "echo \"No lint configured\"",
+    "test": "node --experimental-strip-types --test src/security.test.ts src/worker.test.ts"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20241004.0",

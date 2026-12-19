@@ -13,7 +13,13 @@ import {
   Title,
   Code,
 } from '@mantine/core'
-import { apiErrorMessage, apiUrl, decryptBytes } from '../lib/crypto'
+import {
+  apiErrorMessage,
+  apiUrl,
+  decryptBytes,
+  parseContentDispositionFilename,
+  unwrapEnvelope,
+} from '../lib/crypto'
 
 function describeError(err: unknown): string {
   if (err instanceof DOMException && err.name === 'OperationError') {
@@ -93,8 +99,8 @@ export default function Download() {
       const encryptionMeta = JSON.parse(encryptionHeader) as {
         salt: string
         iv: string
+        iterations?: number
       }
-      const contentKind = resp.headers.get('x-share2e-content-kind')
 
       const blob = await resp.arrayBuffer()
       setDlStatus('Decrypting in your browser...')
@@ -105,18 +111,21 @@ export default function Download() {
         encryptionMeta,
       )
 
+      const envelope = unwrapEnvelope(plaintextBytes)
       const filenameHeader = resp.headers.get('content-disposition') || ''
-      let filename = 'file'
-      const match = filenameHeader.match(/filename="(.+?)"/)
-      if (match) {
-        filename = decodeURIComponent(match[1])
-      }
+      const filename = envelope
+        ? envelope.filename
+        : parseContentDispositionFilename(filenameHeader)
+      const contentKind = envelope
+        ? envelope.contentKind
+        : resp.headers.get('x-share2e-content-kind')
+      const payload = envelope ? envelope.payload : plaintextBytes
 
       if (contentKind === 'text') {
-        setPlainText(new TextDecoder().decode(plaintextBytes))
+        setPlainText(new TextDecoder().decode(payload))
         setDlStatus('Text decrypted.')
       } else {
-        downloadBlob(plaintextBytes, filename)
+        downloadBlob(payload, filename)
         setDlStatus('File decrypted and downloaded.')
       }
     } catch (err) {

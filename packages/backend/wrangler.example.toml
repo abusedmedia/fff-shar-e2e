@@ -1,6 +1,6 @@
 name = "share2e"
 main = "src/worker.ts"
-compatibility_date = "2025-01-01"
+compatibility_date = "2025-07-18"
 # Set if Wrangler cannot pick an account (multiple accounts on login):
 # account_id = "YOUR_CLOUDFLARE_ACCOUNT_ID"
 
@@ -9,10 +9,12 @@ compatibility_date = "2025-01-01"
 port = 8791
 
 [vars]
-# Maximum file size in bytes (e.g. 512MB)
-MAX_FILE_SIZE_BYTES = 536870912
+# 95 MiB: stays under the Free/Pro 100 MB Worker request-body cap
+MAX_FILE_SIZE_BYTES = 99614720
 # Default expiry in seconds (e.g. 7 days)
 DEFAULT_EXPIRY_SECONDS = 604800
+# Comma-separated browser origins allowed to call the API
+ALLOWED_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173"
 
 [[kv_namespaces]]
 binding = "LINKS_KV"
@@ -22,8 +24,32 @@ id = "KV_ID"
 binding = "R2_BUCKET"
 bucket_name = "R_NAME"
 
+# Wrangler 3 uses unsafe rate-limit bindings. namespace_id values must be unique per account.
+[[unsafe.bindings]]
+name = "CREATE_LIMITER"
+type = "ratelimit"
+namespace_id = "2101"
+simple = { limit = 10, period = 60 }
+
+[[unsafe.bindings]]
+name = "UPLOAD_LIMITER"
+type = "ratelimit"
+namespace_id = "2102"
+simple = { limit = 20, period = 60 }
+
+[[unsafe.bindings]]
+name = "DOWNLOAD_LIMITER"
+type = "ratelimit"
+namespace_id = "2103"
+simple = { limit = 60, period = 60 }
+
 [triggers]
 crons = ["0 * * * *"]
 
 [observability]
 enabled = true
+head_sampling_rate = 1
+
+  [observability.logs]
+  enabled = true
+  head_sampling_rate = 1

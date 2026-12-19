@@ -1,21 +1,21 @@
-# SHARE2E — zero-knowledge file share
+# SHARE2E — browser-encrypted file share
 
-Browser-encrypted file and text sharing on Cloudflare. A password chosen by the sender never leaves the client; the Worker only stores ciphertext in **R2** and link metadata in **KV**. Links and blobs expire automatically.
+Browser-encrypted file and text sharing on Cloudflare. A password chosen by the sender never leaves the client. The Worker stores ciphertext in **R2** and non-secret link metadata in **KV** (size, expiry, encryption hints). Original filenames stay inside the encrypted envelope. Links and blobs expire automatically.
 
 npm workspaces monorepo:
 
 | Package | Role |
 | --- | --- |
-| [`packages/frontend`](packages/frontend) | React + Mantine UI (upload, open link, decrypt) |
+| [`packages/frontend`](packages/frontend) | React + Mantine UI (upload, open link, decrypt, API docs) |
 | [`packages/backend`](packages/backend) | Cloudflare Worker API (`src/worker.ts`) |
 
 ## How it works
 
 1. **Share** — The UI encrypts the payload with Web Crypto (PBKDF2 + AES-GCM) using a user password, then:
-   - `POST /api/link` — reserves a slug and records encryption metadata (salt, iv, algo) in KV.
-   - `POST /api/upload/:slug` — uploads encrypted bytes to R2.
-2. **Open** — Recipient opens `/download/:slug`, enters the password, `GET /api/download/:slug` streams ciphertext; decryption runs in the browser.
-3. **Expiry** — KV entries use TTL; a cron Worker deletes expired links and R2 objects.
+   - `POST /api/link` — reserves a slug, returns a one-time upload token, and records encryption metadata in KV.
+   - `POST /api/upload/:slug` — uploads encrypted bytes to R2 once, using the upload token.
+2. **Open** — Recipient opens `/download?share=SLUG`, enters the password, `GET /api/download/:slug` streams ciphertext; decryption runs in the browser.
+3. **Expiry** — KV entries keep a grace TTL so a cron Worker can delete expired links and the matching R2 objects.
 
 ## Architecture
 
@@ -81,7 +81,7 @@ In `wrangler.toml`:
 - Set top-level `account_id` if you have multiple Cloudflare accounts (or export `CLOUDFLARE_ACCOUNT_ID` for CI). List accounts: `npx wrangler whoami`.
 - Set `[[kv_namespaces]]` → `id` to the KV namespace ID from the create command.
 - Set `[[r2_buckets]]` → `bucket_name` to your bucket name (default example: `share2e`).
-- Optional `[vars]`: `MAX_FILE_SIZE_BYTES` (default 512 MiB), `DEFAULT_EXPIRY_SECONDS` (default 7 days).
+- Optional `[vars]`: `MAX_FILE_SIZE_BYTES` (default 95 MiB), `DEFAULT_EXPIRY_SECONDS` (default 7 days), `ALLOWED_ORIGINS` (comma-separated frontend origins).
 
 Do not put `account_id` under `[vars]` — that only exposes a string to the Worker and does not select the deploy account.
 
@@ -131,22 +131,26 @@ npm run deploy:frontend  # rebuild + Pages; set SHARE2E_API_URL or VITE_API_BASE
 
 The deploy script sets `VITE_API_BASE_URL` from the Worker URL printed by `wrangler deploy`. You do not need a committed `.env.production` for CI if you use `npm run deploy`.
 
-The Worker allows CORS from any origin for the API; lock this down in your fork if you need stricter policy.
+Set `ALLOWED_ORIGINS` to the deployed Pages origin before production use.
 
 ## HTTP API
 
 | Method | Path | Purpose |
 | --- | --- | --- |
 | `GET` | `/` | Health JSON `{ ok, service: "share2e" }` |
-| `POST` | `/api/link` | Create upload slot; body: `filename`, `sizeBytes`, optional `expiresInSeconds`, `contentKind`, `encryption` |
-| `POST` | `/api/upload/:slug` | Raw encrypted body (octet stream) |
+| `POST` | `/api/link` | Create upload slot; body: `filename`, `sizeBytes`, optional `expiresInSeconds`, `contentKind`, `encryption`. Returns `slug`, `uploadUrl`, `uploadToken`, `expiresAt` |
+| `POST` | `/api/upload/:slug` | Raw encrypted body; requires `Content-Length` and `x-share2e-upload-token` |
 | `GET` | `/api/download/:slug` | Encrypted stream; headers `x-share2e-encryption-meta`, `x-share2e-content-kind` |
+
+The frontend **API** page (`/api`) documents pure HTTP usage. Agents can load the exchange skill at `/skills/share2e-e2e/SKILL.md` (source: [`.cursor/skills/share2e-e2e/SKILL.md`](.cursor/skills/share2e-e2e/SKILL.md)).
 
 ## Security notes
 
 - Encryption is client-side; losing the password means the content cannot be recovered.
-- The server stores salt/iv/algo in KV for decryption hints only — not the password or key.
-- Review limits (`MAX_FILE_SIZE_BYTES`, expiry) and Cloudflare billing before production use.
+- The server stores salt/iv/algo/kdf/iterations in KV for decryption hints only — not the password or key.
+- Anyone with the slug can download ciphertext and attempt an offline password guess. Use a long generated password.
+- The upload token is a sender-only secret. The share slug is download-only after the first successful upload.
+- Review limits (`MAX_FILE_SIZE_BYTES`, expiry, rate limits) and Cloudflare billing before production use.
 - Template is provided as-is; adapt for your compliance and data-residency needs.
 
 ## v1 vs v2
@@ -171,5 +175,6 @@ Committed template: [`packages/backend/wrangler.example.toml`](packages/backend/
 npm run backend          # from root → wrangler dev (packages/backend)
 npm run frontend         # from root → vite (packages/frontend)
 npm run deploy           # Worker + Pages (see Deploy section)
+npm test                 # Worker security regression tests
 cd packages/backend && npx wrangler tail
 ```

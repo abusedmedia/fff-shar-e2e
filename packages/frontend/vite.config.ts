@@ -8,7 +8,15 @@ export default defineConfig({
   plugins: [react()],
   server: {
     proxy: {
-      '/api': {
+      '/api/link': {
+        target: BACKEND_DEV_URL,
+        changeOrigin: true,
+      },
+      '/api/upload': {
+        target: BACKEND_DEV_URL,
+        changeOrigin: true,
+      },
+      '/api/download': {
         target: BACKEND_DEV_URL,
         changeOrigin: true,
       },

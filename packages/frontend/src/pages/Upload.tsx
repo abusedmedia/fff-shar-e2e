@@ -15,7 +15,15 @@ import {
   Textarea,
   Title,
 } from '@mantine/core'
-import { API_BASE_URL, apiErrorMessage, apiUrl, encryptFile } from '../lib/crypto'
+import {
+  MAX_PAYLOAD_BYTES,
+  MIN_PASSWORD_LENGTH,
+  apiErrorMessage,
+  apiUrl,
+  encryptFile,
+  generatePassphrase,
+  resolveUploadUrl,
+} from '../lib/crypto'
 
 type Source = 'file' | 'text'
 
@@ -67,8 +75,8 @@ export default function Upload() {
       return
     }
 
-    if (!password || password.length < 6) {
-      setUploadStatus('Password must be at least 6 characters.', true)
+    if (!password || password.length < MIN_PASSWORD_LENGTH) {
+      setUploadStatus(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`, true)
       return
     }
 
@@ -78,6 +86,11 @@ export default function Upload() {
         })
       : file!
 
+    if (payloadFile.size <= 0 || payloadFile.size > MAX_PAYLOAD_BYTES) {
+      setUploadStatus('File is empty or exceeds the 95 MiB limit.', true)
+      return
+    }
+
     setLoading(true)
     setUploadStatus('Encrypting in your browser...')
     setShareLink(null)
@@ -85,14 +98,21 @@ export default function Upload() {
     setSharedKind(null)
 
     try {
-      const { ciphertext, saltB64, ivB64, algo } = await encryptFile(payloadFile, password)
+      const { ciphertext, saltB64, ivB64, algo, kdf, iterations } = await encryptFile(
+        payloadFile,
+        password,
+        sharingText ? 'text' : 'file',
+      )
+      if (ciphertext.byteLength > MAX_PAYLOAD_BYTES) {
+        throw new Error('Encrypted payload exceeds the 95 MiB limit.')
+      }
       setUploadStatus('Requesting upload slot...')
 
       const createResp = await fetch(apiUrl('/api/link'), {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          filename: payloadFile.name,
+          filename: sharingText ? 'pasted-text.txt' : 'file',
           sizeBytes: ciphertext.byteLength,
           expiresInSeconds: parseInt(expiry || '604800', 10),
           contentKind: sharingText ? 'text' : 'file',
@@ -100,6 +120,8 @@ export default function Upload() {
             salt: saltB64,
             iv: ivB64,
             algo,
+            kdf,
+            iterations,
           },
         }),
       })
@@ -110,23 +132,23 @@ export default function Upload() {
       const payload = (await createResp.json()) as {
         slug: string
         uploadUrl: string
+        uploadToken: string
       }
 
-      const uploadUrl =
-        payload.uploadUrl.startsWith('http') || !API_BASE_URL
-          ? payload.uploadUrl
-          : `${API_BASE_URL}${payload.uploadUrl}`
+      const uploadUrl = resolveUploadUrl(payload.uploadUrl, payload.slug)
 
       setUploadStatus('Uploading encrypted data...')
       const uploadResp = await fetch(uploadUrl, {
         method: 'POST',
-        headers: { 'content-type': 'application/octet-stream' },
+        headers: {
+          'content-type': 'application/octet-stream',
+          'x-share2e-upload-token': payload.uploadToken,
+        },
         body: ciphertext,
       })
 
       if (!uploadResp.ok) {
-        const errText = await uploadResp.text().catch(() => '')
-        throw new Error(`Upload failed: ${errText}`)
+        throw new Error(await apiErrorMessage(uploadResp, 'Upload failed'))
       }
 
       const origin = typeof window !== 'undefined' ? window.location.origin : ''
@@ -193,15 +215,23 @@ export default function Upload() {
 
           <PasswordInput
             label="Password"
-            description="Used only in your browser. It is never sent to the server and cannot be recovered."
+            description="Used only in your browser. It is never sent to the server and cannot be recovered. Anyone with the link can try to guess a weak password offline."
             placeholder="Choose a strong password"
-            minLength={6}
+            minLength={MIN_PASSWORD_LENGTH}
             value={password}
             onChange={(event) => setPassword(event.currentTarget.value)}
             disabled={loading}
             size="md"
             autoComplete="new-password"
           />
+          <Button
+            type="button"
+            variant="default"
+            disabled={loading}
+            onClick={() => setPassword(generatePassphrase())}
+          >
+            Generate password
+          </Button>
 
           <Select
             label="Expiry"
@@ -234,7 +264,7 @@ export default function Upload() {
             Send the link and the password via separate channels when possible.
           </Text>
           <TextInput label="Link" value={shareLink} readOnly />
-          <TextInput label="Password" value={sharePassword} readOnly />
+          <PasswordInput label="Password" value={sharePassword} readOnly />
           <SimpleGrid cols={{ base: 1, xs: 2 }}>
             <CopyButton value={shareLink}>
               {({ copied, copy }) => (
